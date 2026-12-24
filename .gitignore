@@ -1,0 +1,30 @@
+# Local workspace, private device images and reference material
+/.codex*/
+/AGENTS.md
+/backups/
+/reference/
+/local/
+/dist/
+/sound/
+/firmware/ili9341_test/
+/hardware/BL01/fab/
+# PlatformIO and generated assets
+.pio/
+.vscode/
+.idea/
+__pycache__/
+*.pyc
+*.bin
+*.elf
+*.map
+*.zip
+*.rar
+*.log
+*.kicad_prl
+*-backups/
+.env
+.env.*
+*.pem
+*.key
+Thumbs.db
+.DS_Store

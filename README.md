@@ -13,7 +13,7 @@
 - **电脑**　下载后用浏览器打开 [index.html](index.html)，点击按键或按空格。右上角可静音，指令保存在当前浏览器。页面已内嵌音效，可离线使用。
 - **实体**　使用 [v3 固件](firmware/magic_v3/README.md)，通电启动后短按 BOOT。设备本地保存指令，USB 串口可以增删。当前固件静音，和浏览器的指令库相互独立。
 
-每次接收先闪烁 340 ms，随后显示 500 ms 乱码，每 60 ms 固定一个字符。每行最多 17 字，每页两行，长文等待 4 秒自动翻页。多条指令时避免连续重复。
+接收首屏先闪烁 340 ms，随后显示 500 ms 乱码，每 60 ms 固定一个字符。每行最多 17 字，每页两行，长文等待 4 秒自动翻页。多条指令时避免连续重复。
 
 ## 实体原型快速开始
 
@@ -46,18 +46,17 @@ pio run
 
 ## 已验证与待验证
 
-v2 已目视确认屏幕点亮。v3 在实机通过 16 MHz 像素回读、23 字分为 21＋2、忙时拒绝重复触发、串口增删和复位重启后的读取测试。v3 实体按键手感与画面仍待人工验收。目标长条屏、音频、电池和外壳均在选型阶段。
+v2 已目视确认屏幕点亮。旧版 v3（每行 11 字）在实机通过 16 MHz 像素回读、23 字分为 21＋2、忙时拒绝重复触发、串口增删和复位重启后的读取测试。当前居中标志版每行 17 字，35 字测试样例预期分为 33＋2，尚待实机复测。目标长条屏、音频、电池和外壳均在选型阶段。
 
 | 路径 | 内容 |
 | --- | --- |
 | [firmware/magic_v3](firmware/magic_v3/) | 当前固件、字库生成、指令管理、串口回归脚本 |
 | [firmware/ili9341_diag](firmware/ili9341_diag/) | v2 屏幕点亮与双 SPI 诊断 |
 | [hardware/BL01](hardware/BL01/) | 背光 PWM 调试板草案，未打样，R1 默认空焊，不能直接当恒流驱动 |
-| [docs](docs/) | 设计记录、器件选型和样机截图 |
+| [docs](docs/README.md) | 设计记录、器件选型和样机截图 |
 
 ## 设计资料
 
 [原型考据](docs/原型考据与制作方案.md) · [二创工程研究](docs/仓库2研究与借鉴.md) · [主控](docs/主控选型与打板方案.md) · [长条屏](docs/屏幕选型与国内采购.md) · [音频](docs/音频功放与扬声器选型.md) · [电源](docs/电池与电源管理选型.md)
 
 参考了 [Rien-Prescript-Beeper](https://github.com/quantdrent/Rien-Prescript-Beeper)、[prescript-beeper](https://github.com/frogfenda/prescript-beeper) 和 [Prescript_Terminal](https://github.com/frogfenda/Prescript_Terminal) 的公开设计。屏幕寄存器配置参考 LCDWIKI MSP2807 例程。第三方项目及其素材的权利归各自权利人。本项目采用 [MIT 许可证](LICENSE)。
-

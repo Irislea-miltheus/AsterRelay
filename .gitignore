@@ -28,3 +28,8 @@ __pycache__/
 *.key
 Thumbs.db
 .DS_Store
+*.jks
+*.keystore
+*.apk
+*.idsig
+*.aab

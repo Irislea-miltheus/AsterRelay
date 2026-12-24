@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <string>
 extern const uint8_t glyphs[] asm("_binary_glyphs_bin_start");
-constexpr int VH=106;
+constexpr int VH=106, VIEW_TOP=(H-VH)/2;
 uint16_t frame[VH][W];
 uint32_t hz=1000000;
 void bus(){SPI.beginTransaction(SPISettings(hz,MSBFIRST,SPI_MODE0));}
@@ -13,7 +13,7 @@ void window(int y,int h){
   cmd(0x2b,{0,uint8_t(y),0,uint8_t(y+h-1)});
 }
 void push(){
-  bus();window(67,VH);start(0x2c);
+  bus();window(VIEW_TOP,VH);start(0x2c);
   SPI.writeBytes((uint8_t*)frame,sizeof frame);
   digitalWrite(CS,HIGH);SPI.endTransaction();
 }
@@ -53,7 +53,7 @@ const uint8_t* bitmap(uint16_t c){
   int n=table[-1];
   const auto p=std::lower_bound(table,table+n,c);
   if(p==table+n||*p!=c)return nullptr;
-  return glyphs+2+n*2+(p-table)*60;
+  return glyphs+2+n*2+(p-table)*32;
 }
 using Text=std::u16string;
 Text decode(const String &s){
@@ -71,8 +71,8 @@ Text decode(const String &s){
 void pixel(int x,int y,uint16_t c){if(unsigned(x)<W&&unsigned(y)<VH)frame[y][x]=c;}
 void letter(int x,int y,uint16_t ch,uint16_t color,bool small=false){
   auto b=bitmap(ch);if(!b)return;
-  for(int j=0;j<20;j++)for(int i=0;i<20;i++)
-    if(b[j*3+i/8]&(128>>(i%8)))pixel(x+(small?(i-10)*3/4:i-10),y+(small?(j-10)*3/4:j-10),color);
+  for(int j=0;j<16;j++)for(int i=0;i<16;i++)
+    if(b[j*2+i/8]&(128>>(i%8)))pixel(x+(small?(i-8)*7/8:i-8),y+(small?(j-8)*7/8:j-8),color);
 }
 void clearFrame(){
   memset(frame,0,sizeof frame);
@@ -102,20 +102,31 @@ void layout(Text t){
   lines.clear();
   static const Text punctuation=u"。，、！？：；）】》”’.!?";
   while(!t.empty()){
-    size_t end=std::min<size_t>(11,t.size());
+    size_t end=std::min<size_t>(17,t.size());
     while(end>1&&end<t.size()&&punctuation.find(t[end])!=Text::npos)--end;
     lines.push_back(t.substr(0,end));t.erase(0,end);
   }
 }
+extern const uint8_t logo[] asm("_binary_logo_bin_start");
+void instructionBackground(){
+  memset(frame,0,sizeof frame);
+  for(int y=0;y<90;y++)for(int x=0;x<90;x++){
+    int off=2*(100*((y*100+50)/90)+(x*100+50)/90);
+    int c=(logo[off]<<8)|logo[off+1];
+    // A dim neutral watermark leaves the cyan glyphs legible.
+    int gray=((c>>11)+((c>>5)&63)+(c&31))*2/5;
+    frame[(VH-90)/2+y][(W-90)/2+x]=rgb(gray*0x010101);
+  }
+}
 int draw(int locked){
-  clearFrame();int k=0,base=page*2;
+  instructionBackground();int k=0,base=page*2;
   bool two=base+1<int(lines.size());
   for(int j=0;j<1+two;j++){
     auto &s=lines[base+j];
     for(int i=0;i<int(s.size());i++){
       bool done=k++<locked;
-      letter(160+24*i-12*(int(s.size())-1),two?37+j*32:53,
-             done?s[i]:glitch(),rgb(done?0x74eaff:0x349ab2));
+      letter(W/2+16*i-8*(int(s.size())-1),VH/2+(two?24*j-12:0),
+             done?s[i]:glitch(),rgb(done?0x68d8ff:0x349ab2));
     }
   }
   push();return k;
@@ -131,7 +142,12 @@ int previous=-1;
 void idle(){
   busy=more=false;last="";page=0;
   if(items.empty()){layout(u"暂无指令");draw(100);}
-  else stars();
+  else {
+    clearFrame();
+    for(int y=0;y<100;y++)
+      memcpy(&frame[(VH-100)/2+y][(W-100)/2],logo+200*y,200);
+    push();
+  }
 }
 void receive(String message=""){
   if(busy){Serial.println("BUSY");return;}
@@ -184,7 +200,7 @@ bool save(const std::vector<String>& next){
 // Compare one physical row against the rendered image without changing pixels.
 void checkRow(){
   int y=53;
-  bus();window(67+y,1);digitalWrite(CS,HIGH);SPI.endTransaction();
+  bus();window(VIEW_TOP+y,1);digitalWrite(CS,HIGH);SPI.endTransaction();
   SPI.beginTransaction(SPISettings(1000000,MSBFIRST,SPI_MODE0));start(0x2e);SPI.transfer(0);
   int same=0,rev=0,ink=0;
   for(int i=0;i<W;i++){

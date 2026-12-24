@@ -24,13 +24,13 @@ def listing():
 reset();check()
 orig=listing()
 assert len(orig)==6 and orig[0]=='在下一盏路灯下停三秒'
-v='一二三四五六七八九十一二三四五六七八九十一二。'
+v='一二三四五六七八九十'*3+'一二三四。'
 send('ADD '+v);wait('SAVED')
 try:
     send('ADD '+v);wait('DUPLICATE')
     reset();assert listing()==[v]+orig
     send('TEST '+v);wait('START');send('NEXT');wait('BUSY')
-    assert 'chars=21 ' in wait('DONE',10);check()
+    assert 'chars=33 ' in wait('DONE',10);check()
     assert 'chars=2 ' in wait('DONE',12);check()
 finally:
     if listing()==[v]+orig:

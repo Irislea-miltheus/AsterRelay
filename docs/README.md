@@ -6,8 +6,8 @@
 
 | 需求 | 入口 |
 | --- | --- |
-| 在电脑上体验 | 下载并打开 [index.html](../index.html) |
-| 在实体机接收指令、维护指令库 | [v3 固件使用说明](../firmware/magic_v3/README.md) |
+| 电脑模拟、USB 管理与主动下发 | 下载并打开 [index.html](../index.html) |
+| 在实体机接收、履行指令和管理模板 | [v4 固件使用说明](../firmware/magic_v3/README.md) |
 | 排查白屏、核对九根线 | [v2 诊断工程](../firmware/ili9341_diag/README.md) |
 | 查看新版正文 | [320 × 240 显示模拟图](images/instruction.png) |
 

@@ -140,7 +140,7 @@ bool busy=false,more=false;
 uint32_t began,finished;
 int previous=-1;
 void idle(){
-  busy=more=false;last="";page=0;
+  busy=more=false;page=0;
   if(items.empty()){layout(u"暂无指令");draw(100);}
   else {
     clearFrame();
@@ -149,17 +149,115 @@ void idle(){
     push();
   }
 }
-void receive(String message=""){
-  if(busy){Serial.println("BUSY");return;}
-  if(!message.length()){
-    if(items.empty()){Serial.println("EMPTY");return;}
-    do message=items[esp_random()%items.size()];while(items.size()>1&&message==last);
-  }
-  Text t=decode(message);
-  if(t.empty()){Serial.println("INVALID");return;}
-  last=message;layout(t);page=0;busy=true;more=false;previous=-1;began=millis();
-  Serial.printf("START %u chars %u pages\n",unsigned(t.size()),unsigned((lines.size()+1)/2));
+// A template is expanded once, before delivery. All occurrences share a value.
+String expand(String s,bool longest=false){
+  const char* dirs[]={"左","右","前"};
+  const char* colors[]={"蓝色","绿色","红色","白色","黄色"};
+  s.replace("{方向}",dirs[esp_random()%3]);
+  s.replace("{颜色}",colors[esp_random()%5]);
+  s.replace("{步数}",String(longest?12:1+esp_random()%12));
+  s.replace("{页码}",String(longest?100:1+esp_random()%100));
+  s.replace("{行数}",String(longest?10:1+esp_random()%10));
+  s.replace("{秒数}",String(longest?30:3+esp_random()%28));
+  if(s.indexOf('{')>=0||s.indexOf('}')>=0)return "";
+  return s;
 }
+bool valid(const String &s){
+  return s.length()&&decode(s).size()&&decode(expand(s,true)).size();
+}
+String choose(){
+  if(items.empty())return "";
+  size_t k=esp_random()%items.size();
+  if(items.size()>1&&items[k]==last)k=(k+1+esp_random()%(items.size()-1))%items.size();
+  return items[k];
+}
+// Persist one journal value so a completion cannot be counted twice after reset.
+String current,history;
+unsigned total=0,skipped=0,lo=0,hi=0;
+uint32_t due=0,pulse=0,ackAt=0;
+bool unread=false,ack=false,testing=false;
+void schedule(){
+  due=millis()+(lo?lo+esp_random()%(hi-lo+1):0)*1000UL;
+}
+bool journal(const String &v,bool pending,unsigned count,unsigned pass,const String &log){
+  String data=String(count)+" "+String(pass)+" "+String(int(pending))+"\n"+v+"\n"+log;
+  if(storage&&prefs.putString("journal",data)==data.length())return true;
+  Serial.println("SAVE_FAILED");return false;
+}
+void restoreJournal(){
+  if(!storage)return;
+  String cfg=prefs.getString("interval","0 0");
+  if(sscanf(cfg.c_str(),"%u %u",&lo,&hi)!=2||lo<10||hi<lo||hi>86400)lo=hi=0;
+  String v=prefs.getString("journal","");
+  int a=v.indexOf('\n'),b=v.indexOf('\n',a+1);unsigned u=0;
+  if(a<0||b<0||sscanf(v.c_str(),"%u %u %u",&total,&skipped,&u)!=3)return;
+  history=v.substring(b+1);current=v.substring(a+1,b);
+  if(!decode(current).size())current="";
+  unread=current.length()&&u;
+}
+void showLabel(const char16_t* label){
+  clearFrame();Text t(label);
+  for(int i=0;i<int(t.size());i++)letter(160+16*i-8*(int(t.size())-1),53,t[i],rgb(0x74eaff));
+  push();
+}
+void announce(){
+  pulse=millis();showLabel(u"收到新指令");
+}
+void beginReading(){
+  page=0;layout(decode(current));busy=true;more=ack=false;previous=-1;began=millis();
+  Serial.printf("START %u chars %u pages\n",unsigned(decode(current).size()),unsigned((lines.size()+1)/2));
+}
+bool finish(bool done){
+  if(!current.length()||unread||busy||more||testing){Serial.println("NOT_READY");return false;}
+  String log=String(done?"+":"-")+current+"\n"+history;
+  int end=-1;for(int i=0;i<6;i++){end=log.indexOf('\n',end+1);if(end<0)break;}
+  if(end>=0)log=log.substring(0,end+1);
+  if(!journal("",false,total+done,skipped+!done,log))return false;
+  history=log;total+=done;skipped+=!done;current="";
+  idle();schedule();
+  if(done){ack=true;ackAt=millis();showLabel(u"已履行");}
+  Serial.println(done?"FULFILLED":"SKIPPED");return true;
+}
+void deliver(String src=""){
+  if(current.length()||busy||more){Serial.println("OCCUPIED");return;}
+  if(!src.length())src=choose();
+  if(!src.length()){Serial.println("EMPTY");return;}
+  if(!valid(src)){Serial.println("INVALID");return;}
+  String msg=expand(src);
+  if(!journal(msg,true,total,skipped,history))return;
+  last=src;current=msg;unread=true;ack=testing=false;announce();Serial.println("PENDING");
+}
+void receive(String message=""){
+  if(busy||more){Serial.println("BUSY");return;}
+  if(unread){
+    if(message.length()){Serial.println("OCCUPIED");return;}
+    if(!journal(current,false,total,skipped,history))return;
+    unread=false;beginReading();return;
+  }
+  if(current.length()&&!testing){Serial.println("OCCUPIED");return;}
+  String src=message.length()?message:choose();
+  if(!src.length()){Serial.println("EMPTY");return;}
+  if(!valid(src)){Serial.println("INVALID");return;}
+  String msg=expand(src);
+  if(!message.length()&&!journal(msg,false,total,skipped,history))return;
+  testing=message.length()>0;last=src;current=msg;beginReading();
+}
+void tasks(){
+  if(ack&&millis()-ackAt>=1200){ack=false;idle();}
+  if(unread&&millis()-pulse>=900){
+    pulse=millis();static bool flip=false;flip=!flip;
+    if(flip)stars(true);else showLabel(u"收到新指令");
+  }
+  if(lo&&!busy&&!more&&!current.length()&&!items.empty()&&int32_t(millis()-due)>=0){
+    schedule();deliver();
+  }
+}
+void state(){
+  const char* st=unread?"PENDING":busy||more?"READING":testing?"TEST":current.length()?"ACTIVE":"IDLE";
+  unsigned remaining=lo&&!current.length()&&items.size()?((std::max<int32_t>(0,int32_t(due-millis()))+999)/1000):0;
+  Serial.printf("STATE %s %u %u %u %u %u %s\n",st,lo,hi,remaining,total,skipped,unread?"":current.c_str());
+}
+
 void update(){
   if(more&&millis()-finished>=4000){
     ++page;began=millis();previous=-1;busy=true;more=false;
@@ -213,31 +311,50 @@ void checkRow(){
 }
 void command(String s){
   s.trim();
+    if(s=="STATE"){state();return;}
+  if(s=="HISTORY"){Serial.print(history);Serial.println("END HISTORY");return;}
+  if(s=="PUSH"||s.startsWith("PUSH ")){deliver(s.substring(5));return;}
+  if(s=="FULFILL"){finish(true);return;}
+  if(s=="SKIP"){finish(false);return;}
+  if(s.startsWith("AUTO ")){
+    unsigned a=0,b=0;String cfg=s.substring(5);
+    if(sscanf(cfg.c_str(),"%u %u",&a,&b)!=2||cfg!=String(a)+" "+String(b)||
+       (a==0?b!=0:a<10||b<a||b>86400)){Serial.println("INVALID");return;}
+    if(!storage||!prefs.putString("interval",cfg)){Serial.println("SAVE_FAILED");return;}
+    lo=a;hi=b;schedule();Serial.println("CONFIGURED");return;
+  }
+  if(s=="REPLAY"){
+    if(current.length()&&!unread&&!busy&&!more)beginReading();else Serial.println("NOT_READY");
+    return;
+  }
+
   if(s=="LIST"){
     for(int i=0;i<int(items.size());++i)Serial.printf("%d %s\n",i+1,items[i].c_str());
     Serial.printf("END %u\n",unsigned(items.size()));return;
   }
   if(s=="NEXT"){receive();return;}
   if(s=="CHECK"){checkRow();return;}
-  if(s=="IDLE"){idle();Serial.println("IDLE");return;}
+  if(s=="IDLE"){if(current.length()&&!testing){Serial.println("OCCUPIED");return;} testing=ack=false;current="";idle();schedule();Serial.println("IDLE");return;}
   if(s.startsWith("TEST ")){receive(s.substring(5));return;}
   auto next=items;
   if(s.startsWith("ADD ")){
     String v=s.substring(4);v.trim();
-    if(!decode(v).size()){Serial.println("INVALID");return;}
+    if(!valid(v)){Serial.println("INVALID");return;}
     if(std::find(items.begin(),items.end(),v)!=items.end()){Serial.println("DUPLICATE");return;}
-    next.insert(next.begin(),v);if(save(next)&&items.size()==1)idle();
+    next.insert(next.begin(),v);if(save(next)&&items.size()==1&&!current.length())idle();
   }else if(s.startsWith("DEL ")){
     int i=s.substring(4).toInt();
     if(i<1||i>int(items.size())||s.substring(4)!=String(i)){Serial.println("BAD_INDEX");return;}
-    bool reset=items[i-1]==last;next.erase(next.begin()+i-1);
-    if(save(next)&&(reset||items.empty()))idle();
+    bool reset=testing&&items[i-1]==last;next.erase(next.begin()+i-1);
+    if(save(next)){if(reset){testing=false;current="";}if(!current.length()&&(reset||items.empty()))idle();}
   }else Serial.println("UNKNOWN");
 }
 void setup(){
   Serial.setRxBufferSize(1024);Serial.begin(115200);
-  pinMode(KEY,INPUT_PULLUP);panel();loadItems();idle();digitalWrite(BL,HIGH);
-  Serial.printf("READY Magic v3 hz=%u items=%u storage=%d\n",hz,unsigned(items.size()),storage);
+  pinMode(KEY,INPUT_PULLUP);panel();loadItems();restoreJournal();schedule();
+  if(unread)announce();else if(current.length())beginReading();else idle();
+  digitalWrite(BL,HIGH);
+  Serial.printf("READY AsterRelay v4 hz=%u items=%u storage=%d\n",hz,unsigned(items.size()),storage);
 }
 void loop(){
   static String rx;static bool overflow=false;
@@ -248,14 +365,21 @@ void loop(){
       rx="";overflow=false;
     }else if(c!='\r'){if(rx.length()<350)rx+=c;else overflow=true;}
   }
-  static bool raw=false,stable=false;
-  static uint32_t changed=0;
+  static bool raw=false,stable=false,ignore=false;
+  static uint32_t changed=0,pressed=0;
   bool down=!digitalRead(KEY);
-  if(down!=raw){raw=down;changed=millis();}
+  if(down!=raw){raw=down;changed=millis();if(down)ignore=busy||more;}
   if(stable!=raw&&millis()-changed>=25){
-    stable=raw;if(stable)receive();
+    stable=raw;
+    if(stable){pressed=millis();ignore|=busy||more;}
+    else if(!ignore&&!busy&&!more){
+      uint32_t duration=millis()-pressed;
+      if(current.length()&&!unread&&!testing){
+        if(duration>=3000)finish(false);
+        else if(duration>=900)finish(true);
+        else beginReading();
+      }else receive();
+    }
   }
-  update();delay(1);
+  update();tasks();delay(1);
 }
-
-

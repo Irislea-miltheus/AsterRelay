@@ -36,7 +36,7 @@ finally:
     if listing()==[v]+orig:
         send('DEL 1');wait('SAVED')
 reset();assert listing()==orig
-send('NEXT');wait('START');wait('DONE',10);check()
+send('TEST '+orig[0]);wait('START');wait('DONE',10);check()
 send('IDLE');wait('IDLE');check()
-print('PASS library, persistence, busy, pages, next, restore')
+print('PASS library, persistence, busy, pages, test, restore')
 s.close()

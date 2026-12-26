@@ -17,7 +17,9 @@ AsterRelay 是受《边狱巴士》中里恩的指令终端启发的非官方个
 | 在电脑上体验指令解码 | 下载项目后打开 [index.html](index.html)，无需安装依赖 |
 | 搭建已验证的原型 | [九线接法](#九线接法) · [编译和烧录](#编译和烧录) · [固件命令](firmware/magic_v3/README.md) |
 | 用手机管理指令库 | [Android v0.3 构建与配对](android/README.md)，支持 Android 8.0 及以上 |
-| 查看硬件设计 | [嘉立创工程](hardware/V1I/AsterRelay-Base-V1I/) · [Blender 模型](hardware/V1I/AsterRelay-V1I-corners.blend) · [接口与试装](docs/README.md) |
+| 查看硬件设计 | [嘉立创工程](hardware/V1I/AsterRelay-Base-V1I/) · [Blender 模型](hardware/V1I/AsterRelay-V1I-mech.blend) · [接口与试装](docs/README.md) |
+| 测试鱼鹰长条屏 | [独立点亮程序](firmware/osptek_diag/README.md) · [屏幕接线图 PDF](firmware/osptek_diag/wiring.pdf) |
+| 接整机电源 | [电源接线图 PDF](docs/V1I-power.pdf) · [供电预算与上电检查](docs/power.md) |
 
 ## V1I 底板与外壳
 
@@ -25,11 +27,29 @@ AsterRelay 是受《边狱巴士》中里恩的指令终端启发的非官方个
 
 ![V1I 底板顶视图，隐藏背面地铜](docs/images/pcb-v1i.png)
 
-- **嘉立创 EDA 专业版**　下载完整工程目录，打开其中的 `AsterRelay-Base-V1I.eprj3`，选择 **PCB2**。PCB1 和原理图是空模板，请勿从原理图更新 PCB。
+- **嘉立创 EDA 专业版**　下载完整工程目录，打开其中的 `AsterRelay-Base-V1I.eprj3`，选择 **PCB2**。PCB1 为空模板。[原理图 P1](docs/images/v1i-schematic.png)与 PCB2 同属 Board2，已绑定 10 个本地通孔封装。同步前先审查差异。
 - **Blender**　用 Blender 5.3.1 打开模型。场景 01 至 04 依次为整机、正视、包角和底板。
 - **试装**　按实际大小打印 [A4 纸样](docs/V1I-fit.pdf)，先量横纵两条 100 mm 校准线，再核对排母、按键和固定孔。
 
-已保存的 PCB2 有 90 个焊盘、55 段走线。上次重铺铜后 DRC 未报错，飞线为零。主键防脱、防转以及焊脚与电源板之间的绝缘仍需验证，详见[硬件指南](docs/README.md)。
+PCB2 的 90 个焊盘和 55 段走线保留原布局。绑定封装后，嘉立创严格 DRC 通过，原理图与底板的 80 个电气引脚逐一核对一致。丝印仍是独立图元。
+
+场景 05 展示[主键剖面](docs/images/key-section.png)。矩形导向套限制推杆旋转，M2 横向螺钉防脱。电源板与充电开口同步下移 1.5 mm，焊脚至绝缘片的模型净空为 1.75 mm，最高接口至后盖为 1.1 mm。两处都需要实物试装。
+
+## 鱼鹰屏幕首次点亮
+
+[独立测试工程](firmware/osptek_diag/)适配 YDP302B002-V6、AXS15231E 和鱼鹰 V1.1 转接板。程序以 10 MHz QSPI 输出 560 × 170 横屏画面，依次显示纯色、彩条、灰阶和移动白条。已通过编译，尚未在实物上验证。
+
+先看[屏幕接线图](firmware/osptek_diag/wiring.png)和[备份与恢复说明](firmware/osptek_diag/README.md)。单屏测试仅使用电脑 USB 供电，断开旧屏、电池、电源板及功放。以下命令从仓库根目录运行，只编译测试程序。
+
+```powershell
+pio run -d firmware/osptek_diag
+```
+
+## 整机供电
+
+成品计划用可拔插双线将电源板稳压 5V 接至 U1B21，GND 接至 U1B22。J5 只接电源键。**外部 5V 与电脑 USB 禁止同时接入。** 装机前需验证 YD-ESP32-S3 V1.3 的输入路径，核实电池包极性、充放电规格与熄屏保活。详见[供电方案](docs/power.md)。
+
+![V1I 电源接线图，主控使用 5V 排针供电](docs/images/V1I-power.png)
 
 ## 电脑数字样机
 
@@ -175,4 +195,4 @@ pio run
 
 项目参考了 [Rien-Prescript-Beeper](https://github.com/quantdrent/Rien-Prescript-Beeper)、[prescript-beeper](https://github.com/frogfenda/prescript-beeper) 和 [Prescript_Terminal](https://github.com/frogfenda/Prescript_Terminal) 的公开设计。屏幕寄存器配置参考 LCDWIKI MSP2807 例程。
 
-本项目采用 [MIT 许可证](LICENSE)。原作和第三方素材的权利归各自权利人所有。
+本项目自有代码采用 [MIT 许可证](LICENSE)。鱼鹰屏幕[初始化表](firmware/osptek_diag/src/init.h)改编自 OSPTEK 示例，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用，详见[来源说明](firmware/osptek_diag/README.md)。原作和第三方素材的权利归各自权利人所有。
